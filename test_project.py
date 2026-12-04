@@ -1,7 +1,7 @@
 import pytest
 
 from config import DOMAINS
-from main import 읽기, 정제
+from main import 묶기, 읽기, 정제
 
 
 설정 = DOMAINS["공부시간"]
@@ -36,6 +36,7 @@ def test_공부시간은_0분과_600분을_포함한다(분):
 
 def test_공백과_영문_별칭은_같은_과목으로_모인다():
     남김, 버림 = 정제([행("60", "수학 "), 행("30", "수 학"), 행("30", " Math ")], 설정)
+    assert 묶기(남김) == {"수학": (120, 3, 60)}
     assert [(과목, 분) for _, 과목, 분 in 남김] == [("수학", 60), ("수학", 30), ("수학", 30)]
     assert sum(버림.values()) == 0
 
