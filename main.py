@@ -4,10 +4,9 @@
 실행
     python3 main.py
 
-주의
-    이 코드는 어딘가 고장나 있습니다. 어디가 왜 고장났는지 찾는 것이
-    13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
+    python main.py --subject English --export result.csv
 """
+import argparse
 import csv
 
 import config
@@ -26,16 +25,20 @@ def 읽기(경로):
         return list(csv.DictReader(f))
 
 
+def 분류명(이름, 설정):
+    if 설정["이름"] == "공부시간":
+        이름 = 이름.strip()
+        return 과목_별칭.get(이름, 이름)
+    return 이름
+
+
 def 정제(행들, 설정):
     """쓸 수 없는 행을 걸러 내고 (날짜, 분류, 수치) 목록으로 바꾼다."""
     남김 = []
     버림 = {"수치가 비어 있음": 0, "숫자가 아님": 0, "범위 밖": 0}
 
     for 행 in 행들:
-        분류 = 행[설정["분류열"]]
-        if 설정["이름"] == "공부시간":
-            분류 = 분류.strip()
-            분류 = 과목_별칭.get(분류, 분류)
+        분류 = 분류명(행[설정["분류열"]], 설정)
         원값 = 행[설정["수치열"]]
 
         if 원값 is None or 원값.strip() == "":
@@ -91,7 +94,21 @@ def 분석하고_출력하기(남김, 설정):
         print("전체 평균: 분석할 행이 없습니다")
 
 
+def 내보내기(경로, 남김, 설정):
+    묶음 = 묶기(남김)
+    단위 = 설정["단위"]
+    with open(경로, "x", encoding="utf-8-sig", newline="") as 파일:
+        표 = csv.writer(파일)
+        표.writerow([설정["분류열"], f"합계({단위})", "건수", f"최댓값({단위})"])
+        for 이름 in sorted(묶음, key=lambda k: 묶음[k][0], reverse=True):
+            표.writerow([이름, *묶음[이름]])
+
+
 def main():
+    명령 = argparse.ArgumentParser(description="CSV 기록 분석")
+    명령.add_argument("--subject", help="검색할 분류 이름 또는 과목 별칭")
+    명령.add_argument("--export", help="새로 저장할 CSV 파일 경로")
+    옵션 = 명령.parse_args()
     설정 = config.설정()
     print("=== %s 분석 ===" % 설정["이름"])
 
@@ -104,7 +121,21 @@ def main():
         sum(버림.values()),
         " · ".join("%s %d" % (k, v) for k, v in 버림.items())))
 
+    if 옵션.subject is not None:
+        대상 = 분류명(옵션.subject, 설정)
+        남김 = [행 for 행 in 남김 if 행[1] == 대상]
+        print(f"검색 결과: {대상} ({len(남김)}건)")
+        if not 남김:
+            print("일치하는 기록이 없습니다.")
+            return
+
     분석하고_출력하기(남김, 설정)
+    if 옵션.export:
+        try:
+            내보내기(옵션.export, 남김, 설정)
+        except OSError as 오류:
+            명령.error(f"새 파일을 저장할 수 없습니다. {오류}")
+        print(f"CSV 저장 완료: {옵션.export}")
 
 
 if __name__ == "__main__":
